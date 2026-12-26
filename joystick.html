@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OBS Joystick Overlay</title>
+<style>
+  /* Transparent background for OBS */
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Outer joystick ring */
+  #base {
+    position: relative;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    background: rgba(15, 15, 20, 0.72);
+    border: 4px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Subtle crosshair */
+  #base::before, #base::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 255, 255, 0.14);
+  }
+  #base::before {
+    top: 50%;
+    left: 10%;
+    right: 10%;
+    height: 2px;
+    transform: translateY(-50%);
+  }
+  #base::after {
+    left: 50%;
+    top: 10%;
+    bottom: 10%;
+    width: 2px;
+    transform: translateX(-50%);
+  }
+
+  /* Moving stick cap */
+  #stick {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+    transform: translate(-50%, -50%);
+    transition: background 0.08s ease;
+    will-change: transform;
+  }
+
+  /* Highlight when stick is clicked in (L3 / R3) */
+  #stick.pressed {
+    background: #9146ff; /* Twitch purple */
+  }
+</style>
+</head>
+<body>
+  <div id="base">
+    <div id="stick"></div>
+  </div>
+
+<script>
+  // === QUICK SETTINGS ===
+  const USE_RIGHT_STICK = false; // Change to true to track the Right Stick instead of Left
+  const DEADZONE = 0.08;         // Ignores tiny stick drift (0.0 to 1.0)
+  const MAX_RADIUS = 68;         // How far the cap travels inside the circle (px)
+  // ======================
+
+  const stickEl = document.getElementById("stick");
+
+  function update() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = Array.from(pads).find(p => p && p.connected);
+
+    if (pad) {
+      const axisX = USE_RIGHT_STICK ? 2 : 0;
+      const axisY = USE_RIGHT_STICK ? 3 : 1;
+      const btnIndex = USE_RIGHT_STICK ? 11 : 10; // L3 = 10, R3 = 11
+
+      let x = pad.axes[axisX] ?? 0;
+      let y = pad.axes[axisY] ?? 0;
+
+      // Apply radial deadzone
+      const mag = Math.hypot(x, y);
+      if (mag < DEADZONE) {
+        x = 0;
+        y = 0;
+      } else if (mag > 1) {
+        x /= mag;
+        y /= mag;
+      }
+
+      const tx = x * MAX_RADIUS;
+      const ty = y * MAX_RADIUS;
+      stickEl.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px))`;
+
+      const pressed = pad.buttons[btnIndex] && pad.buttons[btnIndex].pressed;
+      stickEl.classList.toggle("pressed", Boolean(pressed));
+    }
+
+    requestAnimationFrame(update);
+  }
+
+  requestAnimationFrame(update);
+</script>
+</body>
+</html>
