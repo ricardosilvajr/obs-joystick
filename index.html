@@ -2,9 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>OBS Joystick Overlay</title>
+<title>OBS Joystick Overlay - Hextech Style</title>
 <style>
-  /* Transparent background for OBS */
   html, body {
     margin: 0;
     padding: 0;
@@ -17,86 +16,174 @@
     justify-content: center;
   }
 
-  /* Outer joystick ring */
-  #base {
+  #wrap {
     position: relative;
-    width: 220px;
-    height: 220px;
-    border-radius: 50%;
-    background: rgba(15, 15, 20, 0.72);
-    border: 4px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 0 18px rgba(0, 0, 0, 0.5);
+    width: 240px;
+    height: 240px;
   }
 
-  /* Subtle crosshair */
-  #base::before, #base::after {
-    content: "";
-    position: absolute;
-    background: rgba(255, 255, 255, 0.14);
-  }
-  #base::before {
-    top: 50%;
-    left: 10%;
-    right: 10%;
-    height: 2px;
-    transform: translateY(-50%);
-  }
-  #base::after {
-    left: 50%;
-    top: 10%;
-    bottom: 10%;
-    width: 2px;
-    transform: translateX(-50%);
-  }
-
-  /* Moving stick cap */
-  #stick {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 78px;
-    height: 78px;
-    border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
-    transform: translate(-50%, -50%);
-    transition: background 0.08s ease;
-    will-change: transform;
-  }
-
-  /* Highlight when stick is clicked in (L3 / R3) */
-  #stick.pressed {
-    background: #9146ff; /* Twitch purple */
+  canvas {
+    display: block;
+    width: 240px;
+    height: 240px;
   }
 </style>
 </head>
 <body>
-  <div id="base">
-    <div id="stick"></div>
+  <div id="wrap">
+    <canvas id="joy" width="240" height="240"></canvas>
   </div>
 
 <script>
-  // === QUICK SETTINGS ===
-  const USE_RIGHT_STICK = false; // Change to true to track the Right Stick instead of Left
-  const DEADZONE = 0.08;         // Ignores tiny stick drift (0.0 to 1.0)
-  const MAX_RADIUS = 68;         // How far the cap travels inside the circle (px)
-  // ======================
+  // === QUICK SETTINGS (can also be overridden via URL params) ===
+  const params = new URLSearchParams(window.location.search);
+  const USE_RIGHT_STICK = params.get("stick") === "right";
+  const DEADZONE = parseFloat(params.get("deadzone") ?? "0.08");
+  const ROTATE_90 = params.get("rotate") === "90";
+  const ACCENT = params.get("color") ? "#" + params.get("color") : "#0ac8b9"; // Hextech cyan
+  // ==============================================================
 
-  const stickEl = document.getElementById("stick");
+  const canvas = document.getElementById("joy");
+  const ctx = canvas.getContext("2d");
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const outerR = 104;   // Outer gold bezel radius
+  const innerR = 92;    // Inner recessed well radius
+  const maxTravel = 62; // Max travel distance for the thumbstick orb
+  const knobR = 27;     // Thumbstick orb radius
+
+  function draw(x, y, pressed) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Drop shadow behind the bezel for visibility over gameplay
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR + 3, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fill();
+
+    // 2. Dark teal/slate recessed well (radial gradient)
+    const wellGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, innerR);
+    wellGrad.addColorStop(0, "rgba(18, 42, 52, 0.92)");
+    wellGrad.addColorStop(0.65, "rgba(10, 22, 30, 0.95)");
+    wellGrad.addColorStop(1, "rgba(5, 12, 18, 0.98)");
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.fillStyle = wellGrad;
+    ctx.fill();
+
+    // 3. Subtle inner crosshair & center guide ring
+    ctx.beginPath();
+    ctx.moveTo(cx - innerR + 8, cy);
+    ctx.lineTo(cx + innerR - 8, cy);
+    ctx.moveTo(cx, cy - innerR + 8);
+    ctx.lineTo(cx, cy + innerR - 8);
+    ctx.strokeStyle = "rgba(160, 215, 225, 0.16)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR * 0.52, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(160, 215, 225, 0.10)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 4. Outer metallic gold/bronze bezel ring
+    const goldGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+    goldGrad.addColorStop(0, "#f0e6d2");   // bright highlight
+    goldGrad.addColorStop(0.28, "#c8aa6e"); // classic LoL gold
+    goldGrad.addColorStop(0.65, "#785a28"); // bronze shadow
+    goldGrad.addColorStop(1, "#c8aa6e");
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR - 2, 0, Math.PI * 2);
+    ctx.strokeStyle = goldGrad;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+
+    // Thin dark separator ring inside the gold bezel
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR + 1, 0, Math.PI * 2);
+    ctx.strokeStyle = "#091428";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Thin bright rim highlight
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR + 1, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(240, 230, 210, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Stick position
+    const sx = cx + x * maxTravel;
+    const sy = cy + y * maxTravel;
+    const mag = Math.hypot(x, y);
+
+    // 5. Soft tether glow from center when moving
+    if (mag > 0) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(sx, sy);
+      ctx.strokeStyle = "rgba(10, 200, 185, 0.45)";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+
+    // 6. Glowing cyan/blue Hextech orb (thumbstick cap)
+    ctx.save();
+    ctx.shadowColor = pressed ? "#f0e6d2" : ACCENT;
+    ctx.shadowBlur = mag > 0 ? 20 : 12;
+
+    const orbGrad = ctx.createRadialGradient(
+      sx - knobR * 0.25, sy - knobR * 0.25, knobR * 0.1,
+      sx, sy, knobR
+    );
+    if (pressed) {
+      orbGrad.addColorStop(0, "#ffffff");
+      orbGrad.addColorStop(0.45, "#f0e6d2");
+      orbGrad.addColorStop(1, "#c8aa6e");
+    } else {
+      orbGrad.addColorStop(0, "#d6fffc");
+      orbGrad.addColorStop(0.35, "#32e6da");
+      orbGrad.addColorStop(0.75, ACCENT);
+      orbGrad.addColorStop(1, "#005a82");
+    }
+
+    ctx.beginPath();
+    ctx.arc(sx, sy, knobR, 0, Math.PI * 2);
+    ctx.fillStyle = orbGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp dark+bright rim on the orb for maximum visibility
+    ctx.beginPath();
+    ctx.arc(sx, sy, knobR, 0, Math.PI * 2);
+    ctx.strokeStyle = "#e8ffff";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
 
   function update() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = Array.from(pads).find(p => p && p.connected);
 
+    let x = 0, y = 0, pressed = false;
+
     if (pad) {
       const axisX = USE_RIGHT_STICK ? 2 : 0;
       const axisY = USE_RIGHT_STICK ? 3 : 1;
-      const btnIndex = USE_RIGHT_STICK ? 11 : 10; // L3 = 10, R3 = 11
+      const btnIndex = USE_RIGHT_STICK ? 11 : 10;
 
-      let x = pad.axes[axisX] ?? 0;
-      let y = pad.axes[axisY] ?? 0;
+      x = pad.axes[axisX] ?? 0;
+      y = pad.axes[axisY] ?? 0;
 
-      // Apply radial deadzone
+      if (ROTATE_90) {
+        const tmp = x;
+        x = y;
+        y = -tmp;
+      }
+
       const mag = Math.hypot(x, y);
       if (mag < DEADZONE) {
         x = 0;
@@ -106,14 +193,10 @@
         y /= mag;
       }
 
-      const tx = x * MAX_RADIUS;
-      const ty = y * MAX_RADIUS;
-      stickEl.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px))`;
-
-      const pressed = pad.buttons[btnIndex] && pad.buttons[btnIndex].pressed;
-      stickEl.classList.toggle("pressed", Boolean(pressed));
+      pressed = Boolean(pad.buttons[btnIndex] && pad.buttons[btnIndex].pressed);
     }
 
+    draw(x, y, pressed);
     requestAnimationFrame(update);
   }
 
